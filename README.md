@@ -1,0 +1,71 @@
+# SMART Info (macOS)
+
+一款基于 **SwiftUI + IOKit** 开发的 macOS 原生硬盘 S.M.A.R.T. 健康状态监测工具，灵感来自 CrystalDiskInfo。
+
+## 主要特性
+
+- **原生零依赖直读 NVMe S.M.A.R.T.**：通过 macOS 原生 `IOKit` (`IONVMeSMARTInterface`) 免 `root` 权限直接读取内置 Apple Silicon / Intel NVMe SSD 以及外置雷电 / PCIe NVMe 硬盘的完整 512 字节 S.M.A.R.T. 健康日志。
+- **双引擎兼容外置硬盘**：当系统安装了 `smartctl`（`smartmontools`）时，自动作为 SATA / ATA 外置硬盘的补充采集引擎。
+- **现代化原生仪表盘**：
+  - 健康度环形仪表盘与状态分级（良好 / 注意 / 危急）
+  - 实时运行温度、色阶进度条与多温度传感器显示
+  - 累计读取 / 写入量（TBW）、累计通电时长、通电次数、非安全关机次数、介质错误数
+  - 已挂载卷空间分布（自动穿透 APFS 容器映射回对应物理硬盘）
+- **详细 S.M.A.R.T. 属性表**：中英文属性对照、原始值、参考阈值、异常高亮，支持实时关键词搜索过滤。
+- **隐私与导出**：一键隐藏/显示硬盘序列号（方便截图分享）、支持一键复制或导出 Markdown 诊断报告、支持定时自动刷新与 `⌘R` 手动刷新。
+
+## 系统要求
+
+- macOS 14.0 (Sonoma) 或更高版本（支持 Apple Silicon 与 Intel）
+- 编译依赖：Xcode / Swift 6.0+ 工具链
+- 可选：`brew install smartmontools`（用于补充读取部分外置 SATA/USB 硬盘的 S.M.A.R.T. 信息）
+
+## 构建与安装
+
+在项目根目录下运行一键打包脚本，脚本会自动编译 Release 版本、生成 Retina `AppIcon.icns`、组装 `SMART Info.app` 并完成干净的本地自签名与严格校验：
+
+```bash
+./scripts/build_app.sh
+```
+
+打包产物位于 `dist/SMART Info.app`，复制到应用程序目录即可使用：
+
+```bash
+cp -R "dist/SMART Info.app" "/Applications/SMART Info.app"
+open "/Applications/SMART Info.app"
+```
+
+### 命令行快速探针模式
+
+支持通过 `--probe` 参数在终端快速打印当前物理硬盘的 S.M.A.R.T. 摘要：
+
+```bash
+"dist/SMART Info.app/Contents/MacOS/SMARTInfo" --probe
+```
+
+## 项目结构
+
+```text
+SMARTInfo/
+├── Package.swift
+├── Sources/
+│   ├── CNVMeSMART/                # C 语言 IOKit NVMe SMART 原生桥接层
+│   │   ├── include/nvme_smart_bridge.h
+│   │   └── nvme_smart_bridge.c
+│   └── SMARTInfo/                 # SwiftUI 主应用
+│       ├── SMARTInfoApp.swift
+│       ├── Models/DiskModels.swift
+│       ├── Services/
+│       │   ├── IOKitDiskReader.swift
+│       │   ├── SmartctlReader.swift
+│       │   └── DiskMonitorService.swift
+│       └── Views/
+│           ├── ContentView.swift
+│           ├── DiskSidebarView.swift
+│           ├── DiskDetailView.swift
+│           ├── HealthGaugeView.swift
+│           └── SmartAttributesTableView.swift
+└── scripts/
+    ├── generate_icon.swift        # CoreGraphics 矢量绘制并打包全分辨率 .icns
+    └── build_app.sh               # Release 编译、打包、签名与校验脚本
+```
