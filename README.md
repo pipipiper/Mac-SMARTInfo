@@ -23,10 +23,22 @@
 
 ## 构建与安装
 
+### 方式一：直接下载 Release（推荐）
+
+前往本仓库的 [Releases](https://github.com/pipipiper/Mac-SMARTInfo/releases) 页面下载最新的通用版 `.dmg`（同时支持 Apple Silicon 与 Intel），将 `SMART Info.app` 拖入「应用程序」即可。
+
+> 首次打开若遇到 macOS 未公证拦截提示，执行 `xattr -cr "/Applications/SMART Info.app"` 即可正常打开。
+
+### 方式二：本地源码构建
+
 在项目根目录下运行一键打包脚本，脚本会自动编译 Release 版本、生成 Retina `AppIcon.icns`、组装 `SMART Info.app` 并完成干净的本地自签名与严格校验：
 
 ```bash
+# 编译当前架构版本
 ./scripts/build_app.sh
+
+# 编译 Apple Silicon + Intel 通用二进制并生成 DMG 与 ZIP
+./scripts/build_app.sh --universal --dmg --zip --version 1.0.0
 ```
 
 打包产物位于 `dist/SMART Info.app`，复制到应用程序目录即可使用：
@@ -34,6 +46,15 @@
 ```bash
 cp -R "dist/SMART Info.app" "/Applications/SMART Info.app"
 open "/Applications/SMART Info.app"
+```
+
+### 自动发版（GitHub Actions）
+
+仓库已配置 [.github/workflows/release.yml](.github/workflows/release.yml)，推送形如 `v*` 的标签即可自动触发云端编译 Universal Binary 并发布 Release（含 `.dmg`、`.zip` 和 `SHA256SUMS.txt`）：
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
 ```
 
 ### 命令行快速探针模式

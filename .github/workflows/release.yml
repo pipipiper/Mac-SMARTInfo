@@ -1,0 +1,91 @@
+name: Release macOS App
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version tag (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build Universal macOS App & Publish Release
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve version metadata
+        id: meta
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            RAW_TAG="${{ github.event.inputs.version }}"
+          else
+            RAW_TAG="${GITHUB_REF_NAME}"
+          fi
+          TAG="${RAW_TAG}"
+          if [[ "$TAG" != v* ]]; then
+            TAG="v${TAG}"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "Resolved tag=${TAG}, version=${VERSION}, build_number=${GITHUB_RUN_NUMBER}"
+
+      - name: Show toolchain info
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Build Universal App, DMG, and ZIP
+        run: |
+          chmod +x scripts/build_app.sh scripts/generate_icon.swift
+          ./scripts/build_app.sh \
+            --universal \
+            --dmg \
+            --zip \
+            --version "${{ steps.meta.outputs.version }}" \
+            --build-number "${{ steps.meta.outputs.build_number }}"
+
+      - name: Generate SHA-256 checksums
+        run: |
+          cd dist
+          shasum -a 256 SMART-Info-*.dmg SMART-Info-*.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: SMART Info ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          make_latest: true
+          body: |
+            ## SMART Info ${{ steps.meta.outputs.tag }} (macOS Universal)
+
+            原生 macOS 硬盘 S.M.A.R.T. 健康监测与无缓存硬盘测速工具，支持 **Apple Silicon (M1–M4+)** 与 **Intel** 双架构（要求 macOS 14.0+）。
+
+            ### 安装方式
+            1. 下载下方 `SMART-Info-${{ steps.meta.outputs.version }}-macos-universal.dmg`（推荐）或 `.zip`。
+            2. 打开 `.dmg` 将 **SMART Info.app** 拖入 `Applications` 文件夹。
+            3. 由于开源版本采用本地自签名（未购买 Apple Developer 公证证书），首次打开若遇到系统安全拦截提示，可在终端执行一次：
+               ```bash
+               xattr -cr "/Applications/SMART Info.app"
+               ```
+               或前往「系统设置 → 隐私与安全性」点击「仍要打开」。
+
+            ---
+          files: |
+            dist/SMART-Info-${{ steps.meta.outputs.version }}-macos-universal.dmg
+            dist/SMART-Info-${{ steps.meta.outputs.version }}-macos-universal.zip
+            dist/SHA256SUMS.txt
