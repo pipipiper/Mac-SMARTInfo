@@ -11,7 +11,7 @@ struct HealthGaugeCard: View {
     }
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 11) {
             HStack {
                 Label("健康状态", systemImage: "heart.text.square.fill")
                     .font(.subheadline.weight(.semibold))
@@ -109,7 +109,7 @@ struct TemperatureCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Label("运行温度", systemImage: "thermometer.medium")
                     .font(.subheadline.weight(.semibold))
@@ -122,33 +122,32 @@ struct TemperatureCard: View {
                 }
             }
 
-            Spacer(minLength: 0)
-
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 if let temp = disk.temperatureCelsius {
                     Text("\(temp)")
-                        .font(.system(size: 46, weight: .bold, design: .rounded))
+                        .font(.system(size: 40, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(disk.temperatureColor)
                     Text("°C")
-                        .font(.title2.weight(.semibold))
+                        .font(.title3.weight(.semibold))
                         .foregroundStyle(disk.temperatureColor.opacity(0.85))
                 } else {
                     Text("--")
-                        .font(.system(size: 42, weight: .bold, design: .rounded))
+                        .font(.system(size: 38, weight: .bold, design: .rounded))
                         .foregroundStyle(.secondary)
                     Text("°C")
-                        .font(.title2.weight(.semibold))
+                        .font(.title3.weight(.semibold))
                         .foregroundStyle(.secondary)
                 }
             }
+            .padding(.top, 2)
 
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 5) {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule()
                             .fill(Color.primary.opacity(0.08))
-                            .frame(height: 8)
+                            .frame(height: 7)
                         Capsule()
                             .fill(
                                 LinearGradient(
@@ -162,39 +161,40 @@ struct TemperatureCard: View {
                                     endPoint: .trailing
                                 )
                             )
-                            .frame(width: max(8, geo.size.width * normalizedTemp), height: 8)
+                            .frame(width: max(8, geo.size.width * normalizedTemp), height: 7)
                             .animation(.easeOut(duration: 0.5), value: normalizedTemp)
                     }
                 }
-                .frame(height: 8)
+                .frame(height: 7)
 
                 Text(tempStatusText)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-            }
-
-            if !disk.temperatureSensors.isEmpty {
-                Divider()
-                HStack(spacing: 8) {
-                    ForEach(disk.temperatureSensors.prefix(4)) { sensor in
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(sensor.name)
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
-                            Text("\(sensor.celsius)°C")
-                                .font(.caption.weight(.semibold).monospacedDigit())
-                        }
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 6))
-                    }
-                }
+                    .lineLimit(1)
             }
 
             Spacer(minLength: 0)
+
+            if !disk.temperatureSensors.isEmpty {
+                Divider()
+                HStack(spacing: 6) {
+                    ForEach(disk.temperatureSensors.prefix(3)) { sensor in
+                        HStack(spacing: 4) {
+                            Text(sensor.name)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            Text("\(sensor.celsius)°C")
+                                .font(.caption2.weight(.semibold).monospacedDigit())
+                        }
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
+                    }
+                }
+            }
         }
         .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(Color(nsColor: .controlBackgroundColor))

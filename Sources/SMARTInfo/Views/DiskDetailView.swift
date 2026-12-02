@@ -16,16 +16,16 @@ struct DiskDetailView: View {
                     warningBanner
                 }
 
-                // Hero Dashboard: Health Gauge + Temperature + Hardware Specs
+                // Hero Dashboard: Health Gauge + Temperature + Hardware Specs (strictly equal height)
                 HStack(alignment: .top, spacing: 14) {
                     HealthGaugeCard(disk: disk)
-                        .frame(width: 215, height: 220)
+                        .frame(width: 220, height: 224)
 
                     TemperatureCard(disk: disk)
-                        .frame(width: 225, height: 220)
+                        .frame(width: 230, height: 224)
 
                     HardwareSpecsCard(disk: disk, hideSerial: hideSerial)
-                        .frame(maxWidth: .infinity, minHeight: 220)
+                        .frame(maxWidth: .infinity, minHeight: 224, maxHeight: 224)
                 }
 
                 // KPI Metrics Row
