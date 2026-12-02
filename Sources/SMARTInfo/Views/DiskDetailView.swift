@@ -47,7 +47,7 @@ struct DiskDetailView: View {
             }
             .padding(20)
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea(.container, edges: .top))
     }
 
     private var headerSection: some View {

@@ -47,6 +47,7 @@ struct SMARTInfoApp: App {
                 .frame(minWidth: 960, minHeight: 620)
         }
         .defaultSize(width: 1080, height: 700)
+        .windowToolbarStyle(.unified)
         .commands {
             CommandGroup(replacing: .newItem) {}
             CommandGroup(after: .toolbar) {
