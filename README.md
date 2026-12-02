@@ -12,7 +12,8 @@
   - 累计读取 / 写入量（TBW）、累计通电时长、通电次数、非安全关机次数、介质错误数
   - 已挂载卷空间分布（自动穿透 APFS 容器映射回对应物理硬盘）
 - **详细 S.M.A.R.T. 属性表**：中英文属性对照、原始值、参考阈值、异常高亮，支持实时关键词搜索过滤。
-- **隐私与导出**：一键隐藏/显示硬盘序列号（方便截图分享）、支持一键复制或导出 Markdown 诊断报告、支持定时自动刷新与 `⌘R` 手动刷新。
+- **内置无缓存硬盘测速**：基于 POSIX `F_NOCACHE` + `F_FULLFSYNC` 绕过系统页缓存，支持顺序 1MB 读写与随机 4KB 读写（含 IOPS），可选 256 MB / 512 MB / 1 GB / 2 GB 样本，自动检测剩余空间余量并在完成后清理临时文件。
+- **隐私与导出**：一键隐藏/显示硬盘序列号（方便截图分享）、支持一键复制或导出 Markdown 诊断报告（含测速结果）、支持定时自动刷新与 `⌘R` 手动刷新。
 
 ## 系统要求
 
@@ -58,11 +59,13 @@ SMARTInfo/
 │       ├── Services/
 │       │   ├── IOKitDiskReader.swift
 │       │   ├── SmartctlReader.swift
-│       │   └── DiskMonitorService.swift
+│       │   ├── DiskMonitorService.swift
+│       │   └── DiskBenchmarkService.swift
 │       └── Views/
 │           ├── ContentView.swift
 │           ├── DiskSidebarView.swift
 │           ├── DiskDetailView.swift
+│           ├── DiskBenchmarkCard.swift
 │           ├── HealthGaugeView.swift
 │           └── SmartAttributesTableView.swift
 └── scripts/

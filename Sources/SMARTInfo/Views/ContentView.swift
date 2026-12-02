@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @ObservedObject var monitor: DiskMonitorService
+    @ObservedObject var benchmark: DiskBenchmarkManager
     @State private var toastMessage: String?
 
     var body: some View {
@@ -11,7 +12,7 @@ struct ContentView: View {
             DiskSidebarView(monitor: monitor)
         } detail: {
             if let disk = monitor.selectedDisk {
-                DiskDetailView(disk: disk, hideSerial: monitor.hideSerialNumber)
+                DiskDetailView(disk: disk, hideSerial: monitor.hideSerialNumber, benchmark: benchmark)
             } else if monitor.isRefreshing {
                 VStack(spacing: 12) {
                     ProgressView()
@@ -65,7 +66,10 @@ struct ContentView: View {
                 if let disk = monitor.selectedDisk {
                     Menu {
                         Button {
-                            let report = monitor.generateMarkdownReport(for: disk)
+                            let report = monitor.generateMarkdownReport(
+                                for: disk,
+                                benchmark: benchmark.resultsByDiskID[disk.id]
+                            )
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(report, forType: .string)
                             showToast("已复制诊断报告到剪贴板")
@@ -125,7 +129,10 @@ struct ContentView: View {
     }
 
     private func exportReport(for disk: DiskDevice) {
-        let report = monitor.generateMarkdownReport(for: disk)
+        let report = monitor.generateMarkdownReport(
+            for: disk,
+            benchmark: benchmark.resultsByDiskID[disk.id]
+        )
         let panel = NSSavePanel()
         panel.title = "导出 S.M.A.R.T. 诊断报告"
         panel.nameFieldStringValue = "SMART-Info-\(disk.bsdName).md"

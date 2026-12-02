@@ -208,7 +208,7 @@ final class DiskMonitorService: ObservableObject {
         return bsdName
     }
 
-    func generateMarkdownReport(for disk: DiskDevice) -> String {
+    func generateMarkdownReport(for disk: DiskDevice, benchmark: DiskBenchmarkResult? = nil) -> String {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
 
@@ -231,6 +231,16 @@ final class DiskMonitorService: ObservableObject {
             "- **通电次数**：\(disk.powerCycles.map { DiskFormatters.formatCount($0) + " 次" } ?? "不可用")",
             ""
         ]
+
+        if let benchmark {
+            lines.append("## 硬盘读写测速结果（样本 \(benchmark.testedSize.label)，卷「\(benchmark.targetVolumeName)」）")
+            lines.append("")
+            lines.append("- **顺序读取 (SEQ 1M)**：\(benchmark.seqReadMBps.map { String(format: "%.1f MB/s", $0) } ?? "不可用")")
+            lines.append("- **顺序写入 (SEQ 1M)**：\(benchmark.seqWriteMBps.map { String(format: "%.1f MB/s", $0) } ?? "不可用")")
+            lines.append("- **随机 4K 读取 (RND 4K)**：\(benchmark.rnd4KReadMBps.map { String(format: "%.1f MB/s", $0) } ?? "不可用")" + (benchmark.rnd4KReadIOPS.map { " (\(Int(round($0))) IOPS)" } ?? ""))
+            lines.append("- **随机 4K 写入 (RND 4K)**：\(benchmark.rnd4KWriteMBps.map { String(format: "%.1f MB/s", $0) } ?? "不可用")" + (benchmark.rnd4KWriteIOPS.map { " (\(Int(round($0))) IOPS)" } ?? ""))
+            lines.append("")
+        }
 
         if !disk.attributes.isEmpty {
             lines.append("## S.M.A.R.T. 详细属性")

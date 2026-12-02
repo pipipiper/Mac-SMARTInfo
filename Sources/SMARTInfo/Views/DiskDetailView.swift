@@ -4,6 +4,7 @@ import AppKit
 struct DiskDetailView: View {
     let disk: DiskDevice
     let hideSerial: Bool
+    @ObservedObject var benchmark: DiskBenchmarkManager
 
     var body: some View {
         ScrollView {
@@ -39,6 +40,9 @@ struct DiskDetailView: View {
                 if !disk.mountedVolumes.isEmpty {
                     MountedVolumesCard(volumes: disk.mountedVolumes)
                 }
+
+                // Disk Speed Benchmark section
+                DiskBenchmarkCard(disk: disk, benchmark: benchmark)
 
                 // Detailed SMART Attributes Table
                 if !disk.attributes.isEmpty {

@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct SMARTInfoApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @StateObject private var monitor = DiskMonitorService()
+    @StateObject private var benchmark = DiskBenchmarkManager()
 
     init() {
         // Support --probe CLI mode for quick terminal diagnostics/verification without launching UI
@@ -43,7 +44,7 @@ struct SMARTInfoApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView(monitor: monitor)
+            ContentView(monitor: monitor, benchmark: benchmark)
                 .frame(minWidth: 960, minHeight: 620)
         }
         .defaultSize(width: 1080, height: 700)
