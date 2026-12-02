@@ -233,10 +233,10 @@ final class DiskMonitorService: ObservableObject {
         ]
 
         if let benchmark {
-            lines.append("## 硬盘读写测速结果（样本 \(benchmark.testedSize.label)，卷「\(benchmark.targetVolumeName)」）")
+            lines.append("## 硬盘读写测速结果（文件 \(benchmark.testedSize.label)，持续 \(benchmark.durationPerTest.label)，卷「\(benchmark.targetVolumeName)」）")
             lines.append("")
-            lines.append("- **顺序读取 (SEQ 1M)**：\(benchmark.seqReadMBps.map { String(format: "%.1f MB/s", $0) } ?? "不可用")")
-            lines.append("- **顺序写入 (SEQ 1M)**：\(benchmark.seqWriteMBps.map { String(format: "%.1f MB/s", $0) } ?? "不可用")")
+            lines.append("- **顺序读取 (SEQ 1M)**：\(benchmark.seqReadMBps.map { String(format: "%.1f MB/s", $0) } ?? "不可用")" + (benchmark.seqReadBytes > 0 ? "（累计读取 \(DiskFormatters.formatDataVolume(Double(benchmark.seqReadBytes)))）" : ""))
+            lines.append("- **顺序写入 (SEQ 1M)**：\(benchmark.seqWriteMBps.map { String(format: "%.1f MB/s", $0) } ?? "不可用")" + (benchmark.seqWriteBytes > 0 ? "（累计写入 \(DiskFormatters.formatDataVolume(Double(benchmark.seqWriteBytes)))）" : ""))
             lines.append("- **随机 4K 读取 (RND 4K)**：\(benchmark.rnd4KReadMBps.map { String(format: "%.1f MB/s", $0) } ?? "不可用")" + (benchmark.rnd4KReadIOPS.map { " (\(Int(round($0))) IOPS)" } ?? ""))
             lines.append("- **随机 4K 写入 (RND 4K)**：\(benchmark.rnd4KWriteMBps.map { String(format: "%.1f MB/s", $0) } ?? "不可用")" + (benchmark.rnd4KWriteIOPS.map { " (\(Int(round($0))) IOPS)" } ?? ""))
             lines.append("")

@@ -52,10 +52,10 @@ struct DiskBenchmarkCard: View {
                     }
                     .labelsHidden()
                     .pickerStyle(.menu)
-                    .frame(maxWidth: 150)
+                    .frame(maxWidth: 135)
                     .disabled(isThisDiskRunning)
                 } else if let vol = targetVolume {
-                    Text("目标卷：\(vol.name)")
+                    Text("卷：\(vol.name)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 8)
@@ -65,15 +65,29 @@ struct DiskBenchmarkCard: View {
 
                 Spacer()
 
-                Picker("大小", selection: $benchmark.selectedSize) {
+                // File Size selector
+                Picker("样本", selection: $benchmark.selectedSize) {
                     ForEach(BenchmarkSize.allCases) { size in
                         Text(size.label).tag(size)
                     }
                 }
                 .labelsHidden()
                 .pickerStyle(.segmented)
-                .frame(width: 220)
+                .frame(width: 190)
                 .disabled(benchmark.phase.isRunning)
+                .help("临时测试文件大小（越大越容易测出 SLC 缓外真实速度）")
+
+                // Sustained duration selector
+                Picker("时长", selection: $benchmark.selectedDuration) {
+                    ForEach(BenchmarkDuration.allCases) { dur in
+                        Text(dur.shortLabel).tag(dur)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .frame(width: 112)
+                .disabled(benchmark.phase.isRunning)
+                .help("每项测速持续时长（共 4 项）")
 
                 if isThisDiskRunning {
                     Button(role: .destructive) {
@@ -98,7 +112,7 @@ struct DiskBenchmarkCard: View {
                 }
             }
 
-            // Active progress bar
+            // Active progress bar with real-time telemetry
             if isThisDiskRunning {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
@@ -106,6 +120,11 @@ struct DiskBenchmarkCard: View {
                             .font(.caption.weight(.medium))
                             .foregroundStyle(Color.accentColor)
                         Spacer()
+                        if !benchmark.liveDetailText.isEmpty {
+                            Text(benchmark.liveDetailText)
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
                         Text("\(Int(benchmark.progress * 100))%")
                             .font(.caption.monospacedDigit().weight(.semibold))
                             .foregroundStyle(.secondary)
@@ -116,14 +135,14 @@ struct DiskBenchmarkCard: View {
                 .padding(.vertical, 2)
             }
 
-            // 4-tile Speed Metrics Grid
+            // 4-tile Speed Metrics Grid with live Sparkline
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
                 SpeedMetricTile(
                     title: "顺序读取",
                     tag: "SEQ 1M",
                     mbps: result?.seqReadMBps,
-                    subtitle: formatGBpsHint(result?.seqReadMBps),
-                    barMax: max(1000, max(result?.seqReadMBps ?? 0, result?.seqWriteMBps ?? 0) * 1.15),
+                    subtitle: formatSeqSubtitle(mbps: result?.seqReadMBps, bytes: result?.seqReadBytes ?? 0),
+                    samples: result?.seqReadSamples ?? [],
                     tint: Color(red: 0.20, green: 0.56, blue: 0.96),
                     isActive: isThisDiskRunning && benchmark.phase == .sequentialRead
                 )
@@ -132,8 +151,8 @@ struct DiskBenchmarkCard: View {
                     title: "顺序写入",
                     tag: "SEQ 1M",
                     mbps: result?.seqWriteMBps,
-                    subtitle: formatGBpsHint(result?.seqWriteMBps),
-                    barMax: max(1000, max(result?.seqReadMBps ?? 0, result?.seqWriteMBps ?? 0) * 1.15),
+                    subtitle: formatSeqSubtitle(mbps: result?.seqWriteMBps, bytes: result?.seqWriteBytes ?? 0),
+                    samples: result?.seqWriteSamples ?? [],
                     tint: Color(red: 0.58, green: 0.36, blue: 0.92),
                     isActive: isThisDiskRunning && benchmark.phase == .sequentialWrite
                 )
@@ -143,7 +162,7 @@ struct DiskBenchmarkCard: View {
                     tag: "RND 4K",
                     mbps: result?.rnd4KReadMBps,
                     subtitle: formatIOPS(result?.rnd4KReadIOPS),
-                    barMax: max(100, max(result?.rnd4KReadMBps ?? 0, result?.rnd4KWriteMBps ?? 0) * 1.2),
+                    samples: result?.rnd4KReadSamples ?? [],
                     tint: Color(red: 0.16, green: 0.72, blue: 0.42),
                     isActive: isThisDiskRunning && benchmark.phase == .randomRead4K
                 )
@@ -153,7 +172,7 @@ struct DiskBenchmarkCard: View {
                     tag: "RND 4K",
                     mbps: result?.rnd4KWriteMBps,
                     subtitle: formatIOPS(result?.rnd4KWriteIOPS),
-                    barMax: max(100, max(result?.rnd4KReadMBps ?? 0, result?.rnd4KWriteMBps ?? 0) * 1.2),
+                    samples: result?.rnd4KWriteSamples ?? [],
                     tint: Color(red: 0.95, green: 0.55, blue: 0.15),
                     isActive: isThisDiskRunning && benchmark.phase == .randomWrite4K
                 )
@@ -210,7 +229,7 @@ struct DiskBenchmarkCard: View {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.caption)
                     .foregroundStyle(Color(red: 0.16, green: 0.72, blue: 0.42))
-                Text("测试样本 \(result.testedSize.label) · 卷「\(result.targetVolumeName)」· \(timeFormatter.string(from: result.testedAt)) · 已启用 F_NOCACHE 绕过系统缓存并自动清理临时文件")
+                Text("测试文件 \(result.testedSize.label) · 持续 \(result.durationPerTest.label) · 卷「\(result.targetVolumeName)」· \(timeFormatter.string(from: result.testedAt)) · F_NOCACHE 稳态均速（已清理临时文件）")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -219,19 +238,23 @@ struct DiskBenchmarkCard: View {
                 Image(systemName: "info.circle")
                     .font(.caption)
                     .foregroundStyle(.tertiary)
-                Text("通过 F_NOCACHE 直接读写临时文件测试真实硬盘速度，完成后自动删除临时文件。")
+                Text("使用不可压缩随机数据池 + F_NOCACHE 持续压测每项 \(benchmark.selectedDuration.shortLabel)（共约 \(benchmark.selectedDuration.rawValue * 4) 秒），测出真实稳态读写速度并自动清理临时文件。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
         }
     }
 
-    private func formatGBpsHint(_ mbps: Double?) -> String {
+    private func formatSeqSubtitle(mbps: Double?, bytes: Int64) -> String {
         guard let mbps else { return "等待测速" }
+        var parts: [String] = []
         if mbps >= 1000 {
-            return String(format: "约 %.2f GB/s", mbps / 1000.0)
+            parts.append(String(format: "%.2f GB/s", mbps / 1000.0))
         }
-        return "无缓存顺序吞吐"
+        if bytes > 0 {
+            parts.append("累计 \(DiskFormatters.formatDataVolume(Double(bytes)))")
+        }
+        return parts.isEmpty ? "稳态均速" : parts.joined(separator: " · ")
     }
 
     private func formatIOPS(_ iops: Double?) -> String {
@@ -246,7 +269,7 @@ private struct SpeedMetricTile: View {
     let tag: String
     let mbps: Double?
     let subtitle: String
-    let barMax: Double
+    let samples: [Double]
     let tint: Color
     let isActive: Bool
 
@@ -260,11 +283,6 @@ private struct SpeedMetricTile: View {
             return nf.string(from: NSNumber(value: mbps)) ?? String(format: "%.1f", mbps)
         }
         return String(format: "%.1f", mbps)
-    }
-
-    private var barRatio: Double {
-        guard let mbps, barMax > 0 else { return 0 }
-        return min(1.0, max(0.04, mbps / barMax))
     }
 
     var body: some View {
@@ -295,20 +313,9 @@ private struct SpeedMetricTile: View {
                     .foregroundStyle(.secondary)
             }
 
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Color.primary.opacity(0.07))
-                        .frame(height: 5)
-                    if mbps != nil {
-                        Capsule()
-                            .fill(tint)
-                            .frame(width: max(6, geo.size.width * barRatio), height: 5)
-                            .animation(.easeOut(duration: 0.35), value: barRatio)
-                    }
-                }
-            }
-            .frame(height: 5)
+            // Live Speed Sparkline (shows sustained stability / SLC cache drop)
+            SpeedSparkline(samples: samples, tint: tint)
+                .frame(height: 22)
 
             Text(subtitle)
                 .font(.caption2.monospacedDigit())
@@ -325,5 +332,66 @@ private struct SpeedMetricTile: View {
                         .stroke(isActive ? tint.opacity(0.45) : Color.primary.opacity(0.06), lineWidth: 1)
                 )
         )
+    }
+}
+
+private struct SpeedSparkline: View {
+    let samples: [Double]
+    let tint: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            if samples.count >= 2 {
+                let maxVal = max(samples.max() ?? 1, 1)
+                let minVal = max(0, (samples.min() ?? 0) * 0.7)
+                let range = max(maxVal - minVal, maxVal * 0.25, 1)
+
+                let points: [CGPoint] = samples.enumerated().map { idx, val in
+                    let x = geo.size.width * CGFloat(idx) / CGFloat(samples.count - 1)
+                    let normY = CGFloat((val - minVal) / range)
+                    let y = geo.size.height * (1.0 - min(1.0, max(0.05, normY)))
+                    return CGPoint(x: x, y: y)
+                }
+
+                ZStack {
+                    // Area fill under curve
+                    Path { path in
+                        guard let first = points.first, let last = points.last else { return }
+                        path.move(to: CGPoint(x: first.x, y: geo.size.height))
+                        path.addLine(to: first)
+                        for pt in points.dropFirst() {
+                            path.addLine(to: pt)
+                        }
+                        path.addLine(to: CGPoint(x: last.x, y: geo.size.height))
+                        path.closeSubpath()
+                    }
+                    .fill(
+                        LinearGradient(
+                            colors: [tint.opacity(0.24), tint.opacity(0.02)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+
+                    // Line stroke
+                    Path { path in
+                        guard let first = points.first else { return }
+                        path.move(to: first)
+                        for pt in points.dropFirst() {
+                            path.addLine(to: pt)
+                        }
+                    }
+                    .stroke(tint, style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+                }
+            } else {
+                // Idle baseline
+                ZStack(alignment: .bottom) {
+                    Capsule()
+                        .fill(Color.primary.opacity(0.06))
+                        .frame(height: 3)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            }
+        }
     }
 }
