@@ -5,6 +5,7 @@
 ## 主要特性
 
 - **原生零依赖直读 NVMe S.M.A.R.T.**：通过 macOS 原生 `IOKit` (`IONVMeSMARTInterface`) 免 `root` 权限直接读取内置 Apple Silicon / Intel NVMe SSD 以及外置雷电 / PCIe NVMe 硬盘的完整 512 字节 S.M.A.R.T. 健康日志。
+- **USB 外置硬盘盒直通 S.M.A.R.T.（SmartDisk 模式）**：内置纯 C `IOUSBLib` USB BOT 直通引擎，支持 Realtek NVMe Pass-Through (`0xE4`, 如 RTL9210 / RTL9210B) 及标准 SAT ATA Pass-Through (`0x85`)。采用最小权限双进程协作（管理员授权临时卸载与捕获，用户会话内直读接口，读完自动归还并恢复挂载），并内置时间机器（Time Machine）正在备份保护，避免打断备份任务。
 - **双引擎兼容外置硬盘**：当系统安装了 `smartctl`（`smartmontools`）时，自动作为 SATA / ATA 外置硬盘的补充采集引擎。
 - **现代化原生仪表盘**：
   - 健康度环形仪表盘与状态分级（良好 / 注意 / 危急）
@@ -57,12 +58,13 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-### 命令行快速探针模式
+### 命令行快速探针与 USB 直通模式
 
-支持通过 `--probe` 参数在终端快速打印当前物理硬盘的 S.M.A.R.T. 摘要：
+支持通过 `--probe` 在终端快速打印物理硬盘摘要，或通过 `sudo ... --usb-smart <diskN>` 输出 JSON 格式的 USB 直通 S.M.A.R.T. 数据：
 
 ```bash
 "dist/SMART Info.app/Contents/MacOS/SMARTInfo" --probe
+sudo "/Applications/SMART Info.app/Contents/MacOS/SMARTInfo" --usb-smart disk4
 ```
 
 ## 项目结构
@@ -71,14 +73,19 @@ git push origin v1.0.0
 SMARTInfo/
 ├── Package.swift
 ├── Sources/
-│   ├── CNVMeSMART/                # C 语言 IOKit NVMe SMART 原生桥接层
-│   │   ├── include/nvme_smart_bridge.h
-│   │   └── nvme_smart_bridge.c
+│   ├── CNVMeSMART/                # C 语言 IOKit NVMe & USB BOT 直通桥接层
+│   │   ├── include/
+│   │   │   ├── nvme_smart_bridge.h
+│   │   │   └── usb_smart_bridge.h
+│   │   ├── nvme_smart_bridge.c
+│   │   └── usb_smart_bridge.c
 │   └── SMARTInfo/                 # SwiftUI 主应用
+│       ├── main.swift
 │       ├── SMARTInfoApp.swift
 │       ├── Models/DiskModels.swift
 │       ├── Services/
 │       │   ├── IOKitDiskReader.swift
+│       │   ├── USBSmartReader.swift
 │       │   ├── SmartctlReader.swift
 │       │   ├── DiskMonitorService.swift
 │       │   └── DiskBenchmarkService.swift

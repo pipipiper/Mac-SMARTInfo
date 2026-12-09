@@ -58,6 +58,10 @@ enum IOKitDiskReader {
                 isInternal: raw.is_internal,
                 isSolidState: raw.is_solid_state,
                 isRemovable: raw.is_removable,
+                isUSBMassStorage: raw.is_usb_mass_storage,
+                usbVendorID: raw.usb_vendor_id,
+                usbProductID: raw.usb_product_id,
+                usbLocationID: raw.usb_location_id,
                 dataSource: .unavailable,
                 smartSupported: false,
                 smartNote: smartError.isEmpty ? "当前驱动未暴露原生 NVMe S.M.A.R.T. 接口" : smartError,
@@ -159,6 +163,10 @@ enum IOKitDiskReader {
             isInternal: raw.is_internal,
             isSolidState: true,
             isRemovable: raw.is_removable,
+            isUSBMassStorage: raw.is_usb_mass_storage,
+            usbVendorID: raw.usb_vendor_id,
+            usbProductID: raw.usb_product_id,
+            usbLocationID: raw.usb_location_id,
             dataSource: .iokitNVMe,
             smartSupported: true,
             smartNote: nil,
@@ -428,7 +436,7 @@ enum IOKitDiskReader {
         return list
     }
 
-    private static func evaluateNVMeHealth(
+    static func evaluateNVMeHealth(
         criticalWarning: UInt8,
         percentageUsed: Int,
         availableSpare: Int,

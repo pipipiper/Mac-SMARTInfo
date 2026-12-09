@@ -5,6 +5,10 @@ struct DiskDetailView: View {
     let disk: DiskDevice
     let hideSerial: Bool
     @ObservedObject var benchmark: DiskBenchmarkManager
+    var isReadingUSBSmart: Bool = false
+    var usbSmartError: String? = nil
+    var timeMachineBusyNote: String? = nil
+    var onReadUSBSmart: (() -> Void)? = nil
 
     var body: some View {
         ScrollView {
@@ -32,6 +36,9 @@ struct DiskDetailView: View {
                 // KPI Metrics Row
                 if disk.smartSupported {
                     kpiGridSection
+                    if disk.dataSource == .usbPassthrough {
+                        usbPassthroughStatusBanner
+                    }
                 } else {
                     smartUnavailableBanner
                 }
@@ -122,24 +129,136 @@ struct DiskDetailView: View {
     }
 
     private var smartUnavailableBanner: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "info.circle.fill")
-                .font(.title3)
-                .foregroundStyle(.orange)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("当前设备未能读取 S.M.A.R.T. 详细信息")
-                    .font(.subheadline.weight(.semibold))
-                Text(disk.smartNote ?? "部分外置 USB 硬盘盒的桥接芯片不支持 S.M.A.R.T. 指令透传（雷电 / NVMe 原生直连设备通常可直接读取）。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: disk.isUSBMassStorage ? "cable.connector.horizontal" : "info.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(.orange)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Text("当前设备未能读取 S.M.A.R.T. 详细信息")
+                            .font(.subheadline.weight(.semibold))
+                        if let bridge = disk.usbBridgeDescription {
+                            Text(bridge)
+                                .font(.caption2.monospaced().weight(.medium))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2)
+                                .background(Color.orange.opacity(0.14), in: Capsule())
+                                .foregroundStyle(.orange)
+                        }
+                    }
+
+                    if disk.isUSBMassStorage {
+                        Text("macOS 默认 USB 驱动屏蔽了 S.M.A.R.T. 透传指令。可点击右侧按钮通过 USB 直通（SmartDisk 模式）临时卸载卷后直读 Realtek NVMe / SAT 健康日志，读完自动恢复挂载（需管理员授权）。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text(disk.smartNote ?? "部分外置硬盘盒的桥接芯片不支持 S.M.A.R.T. 指令透传（雷电 / NVMe 原生直连设备通常可直接读取）。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+
+                if disk.isUSBMassStorage, let onReadUSBSmart {
+                    Button {
+                        onReadUSBSmart()
+                    } label: {
+                        HStack(spacing: 6) {
+                            if isReadingUSBSmart {
+                                ProgressView()
+                                    .controlSize(.small)
+                                Text("正在读取...")
+                            } else {
+                                Image(systemName: "bolt.horizontal.circle.fill")
+                                Text("USB 直通读取 S.M.A.R.T.")
+                            }
+                        }
+                        .font(.caption.weight(.semibold))
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.regular)
+                    .disabled(isReadingUSBSmart || timeMachineBusyNote != nil)
+                }
             }
-            Spacer()
+
+            if let timeMachineBusyNote, !timeMachineBusyNote.isEmpty {
+                HStack(spacing: 6) {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .foregroundStyle(.orange)
+                    Text(timeMachineBusyNote)
+                        .foregroundStyle(.orange)
+                }
+                .font(.caption)
+            } else if let usbSmartError, !usbSmartError.isEmpty {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .foregroundStyle(.red)
+                    Text(usbSmartError)
+                        .foregroundStyle(.red)
+                        .textSelection(.enabled)
+                }
+                .font(.caption)
+            }
         }
         .padding(14)
         .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke(Color.orange.opacity(0.25), lineWidth: 1)
+        )
+    }
+
+    private var usbPassthroughStatusBanner: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("已通过 USB 直通读取底层 S.M.A.R.T. 信息（\(disk.usbBridgeProtocol ?? "USB BOT")）")
+                        .font(.caption.weight(.semibold))
+                    Text("为避免打断磁盘读写，定时自动刷新不会重复卸载 USB 盘；如需获取最新温度和写入量，请手动点击重新读取。")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if let onReadUSBSmart {
+                    Button {
+                        onReadUSBSmart()
+                    } label: {
+                        HStack(spacing: 5) {
+                            if isReadingUSBSmart {
+                                ProgressView()
+                                    .controlSize(.mini)
+                                Text("读取中...")
+                            } else {
+                                Image(systemName: "arrow.clockwise")
+                                Text("重新读取 USB S.M.A.R.T.")
+                            }
+                        }
+                        .font(.caption.weight(.medium))
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(isReadingUSBSmart || timeMachineBusyNote != nil)
+                }
+            }
+
+            if let timeMachineBusyNote, !timeMachineBusyNote.isEmpty {
+                Text(timeMachineBusyNote)
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+            } else if let usbSmartError, !usbSmartError.isEmpty {
+                Text("上次重新读取失败：\(usbSmartError)")
+                    .font(.caption2)
+                    .foregroundStyle(.red)
+            }
+        }
+        .padding(12)
+        .background(Color.green.opacity(0.07), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(Color.green.opacity(0.22), lineWidth: 1)
         )
     }
 
@@ -216,7 +335,7 @@ private struct HardwareSpecsCard: View {
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 9) {
                 SpecRow(label: "序列号", value: disk.maskedSerialNumber(hide: hideSerial), monospaced: true)
                 SpecRow(label: "固件版本", value: disk.firmwareRevision.isEmpty ? "不可用" : disk.firmwareRevision, monospaced: true)
-                SpecRow(label: "传输协议", value: disk.protocolName)
+                SpecRow(label: "传输协议", value: disk.usbBridgeDescription.map { "\(disk.protocolName) · \($0)" } ?? disk.protocolName)
                 SpecRow(label: "物理块大小", value: disk.blockSize > 0 ? "\(disk.blockSize) 字节" : "不可用")
                 SpecRow(label: "通电次数", value: disk.powerCycles.map { "\(DiskFormatters.formatCount($0)) 次" } ?? "不可用")
                 SpecRow(label: "错误日志数", value: disk.errorLogEntries.map { "\(DiskFormatters.formatCount($0)) 条" } ?? "不可用")

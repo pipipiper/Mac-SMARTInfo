@@ -34,8 +34,12 @@ final class DiskMonitorService: ObservableObject {
         }
     }
     @Published var smartctlAvailable: Bool = false
+    @Published var readingUSBSmartDiskIDs: Set<String> = []
+    @Published var usbSmartErrorByDiskID: [String: String] = [:]
+    @Published var timeMachineBusyByDiskID: [String: String] = [:]
 
     private var timer: Timer?
+    private var cachedUSBSmartByKey: [String: USBSmartPayload] = [:]
 
     var selectedDisk: DiskDevice? {
         if let id = selectedDiskID, let found = disks.first(where: { $0.id == id }) {
@@ -53,25 +57,48 @@ final class DiskMonitorService: ObservableObject {
         guard !isRefreshing else { return }
         isRefreshing = true
 
+        let cachedUSB = cachedUSBSmartByKey
+
         Task.detached(priority: .userInitiated) {
             let rawDisks = IOKitDiskReader.readAllDisks()
             let volumesByPhysical = Self.collectMountedVolumes()
+            let activeTM = USBSmartReader.queryActiveTimeMachineBackup()
 
             var enrichedDisks: [DiskDevice] = []
+            var tmBusyMap: [String: String] = [:]
             for var disk in rawDisks {
                 if !disk.smartSupported {
                     disk = SmartctlReader.enrichIfPossible(disk: disk)
                 }
+                let usbKey = Self.usbCacheKey(for: disk)
+                if !disk.smartSupported, let usbPayload = cachedUSB[usbKey] {
+                    disk = USBSmartReader.apply(payload: usbPayload, to: disk)
+                }
                 disk.mountedVolumes = volumesByPhysical[disk.bsdName] ?? []
+                if let activeTM {
+                    let targetPath = URL(fileURLWithPath: activeTM.mountPoint).standardizedFileURL.path
+                    if let matched = disk.mountedVolumes.first(where: {
+                        let vp = URL(fileURLWithPath: $0.mountPoint).standardizedFileURL.path
+                        return targetPath == vp || targetPath.hasPrefix(vp + "/")
+                    }) {
+                        tmBusyMap[disk.id] = activeTM.warningMessage(volumeName: matched.name)
+                    }
+                }
                 enrichedDisks.append(disk)
             }
 
             let finalDisks = enrichedDisks
+            let finalTMBusyMap = tmBusyMap
             let timestamp = Date()
 
             await MainActor.run { [weak self] in
                 guard let self else { return }
+                let activeKeys = Set(finalDisks.map { Self.usbCacheKey(for: $0) })
+                if self.readingUSBSmartDiskIDs.isEmpty {
+                    self.cachedUSBSmartByKey = self.cachedUSBSmartByKey.filter { activeKeys.contains($0.key) }
+                }
                 self.disks = finalDisks
+                self.timeMachineBusyByDiskID = finalTMBusyMap
                 if self.selectedDiskID == nil || !finalDisks.contains(where: { $0.id == self.selectedDiskID }) {
                     self.selectedDiskID = finalDisks.first?.id
                 }
@@ -81,19 +108,85 @@ final class DiskMonitorService: ObservableObject {
         }
     }
 
+    func readUSBSmart(for disk: DiskDevice) {
+        guard disk.isUSBMassStorage, !readingUSBSmartDiskIDs.contains(disk.id) else { return }
+        readingUSBSmartDiskIDs.insert(disk.id)
+        usbSmartErrorByDiskID.removeValue(forKey: disk.id)
+        let hadMountedVolumes = !disk.mountedVolumes.isEmpty
+        let targetLocationID = disk.usbLocationID
+
+        Task { [weak self] in
+            guard let self else { return }
+            if let tmWarning = await Task.detached(priority: .userInitiated, operation: {
+                USBSmartReader.activeTimeMachineWarning(for: disk)
+            }).value {
+                self.timeMachineBusyByDiskID[disk.id] = tmWarning
+                self.usbSmartErrorByDiskID[disk.id] = tmWarning
+                self.readingUSBSmartDiskIDs.remove(disk.id)
+                return
+            }
+            self.timeMachineBusyByDiskID.removeValue(forKey: disk.id)
+
+            do {
+                let payload = try await USBSmartReader.readViaAdminPrompt(for: disk)
+                let key = Self.usbCacheKey(for: disk)
+                self.cachedUSBSmartByKey[key] = payload
+
+                await self.waitForUSBReattach(bsdName: disk.bsdName, locationID: targetLocationID, waitForVolumes: hadMountedVolumes)
+
+                self.readingUSBSmartDiskIDs.remove(disk.id)
+                self.refresh()
+            } catch USBSmartError.userCancelled {
+                self.readingUSBSmartDiskIDs.remove(disk.id)
+            } catch {
+                self.usbSmartErrorByDiskID[disk.id] = error.localizedDescription
+                await self.waitForUSBReattach(bsdName: disk.bsdName, locationID: targetLocationID, waitForVolumes: hadMountedVolumes)
+                self.readingUSBSmartDiskIDs.remove(disk.id)
+                self.refresh()
+            }
+        }
+    }
+
+    private func waitForUSBReattach(bsdName: String, locationID: UInt32, waitForVolumes: Bool) async {
+        for _ in 0..<18 {
+            let disks = await Task.detached { IOKitDiskReader.readAllDisks() }.value
+            let diskReady = disks.contains { d in
+                d.bsdName == bsdName || (locationID != 0 && d.usbLocationID == locationID)
+            }
+            if diskReady {
+                if !waitForVolumes {
+                    return
+                }
+                let vols = await Task.detached { Self.collectMountedVolumes() }.value
+                let matchedDisk = disks.first { d in
+                    d.bsdName == bsdName || (locationID != 0 && d.usbLocationID == locationID)
+                }
+                if let name = matchedDisk?.bsdName, !(vols[name] ?? []).isEmpty {
+                    return
+                }
+            }
+            try? await Task.sleep(nanoseconds: 400_000_000)
+        }
+    }
+
+    nonisolated private static func usbCacheKey(for disk: DiskDevice) -> String {
+        "\(disk.bsdName)_\(disk.usbLocationID)"
+    }
+
     private func restartTimer() {
         timer?.invalidate()
         timer = nil
         guard autoRefreshInterval != .off else { return }
         timer = Timer.scheduledTimer(withTimeInterval: TimeInterval(autoRefreshInterval.rawValue), repeats: true) { [weak self] _ in
             Task { @MainActor in
-                self?.refresh()
+                guard let self, self.readingUSBSmartDiskIDs.isEmpty else { return }
+                self.refresh()
             }
         }
     }
 
     /// Map mounted volumes back to their whole disk BSD name (handles APFS synthesized containers via DiskArbitration + IOKit fallback).
-    nonisolated private static func collectMountedVolumes() -> [String: [MountedVolumeInfo]] {
+    nonisolated static func collectMountedVolumes() -> [String: [MountedVolumeInfo]] {
         var result: [String: [MountedVolumeInfo]] = [:]
         let keys: [URLResourceKey] = [
             .volumeNameKey,
@@ -118,12 +211,13 @@ final class DiskMonitorService: ObservableObject {
             let total = Int64(vals.volumeTotalCapacity ?? 0)
             guard total > 0 else { continue }
 
-            let available: Int64
-            if let important = vals.volumeAvailableCapacityForImportantUsage {
-                available = important
-            } else {
-                available = Int64(vals.volumeAvailableCapacity ?? 0)
-            }
+            // Note: On Time Machine APFS backup volumes and some external volumes,
+            // CacheDelete is unsupported and volumeAvailableCapacityForImportantUsage returns 0
+            // instead of nil. Taking max(important, raw) matches Finder accurately for both
+            // purgeable system volumes and read-only/Time Machine volumes.
+            let rawAvailable = Int64(vals.volumeAvailableCapacity ?? 0)
+            let importantAvailable = vals.volumeAvailableCapacityForImportantUsage ?? 0
+            let available = max(importantAvailable, rawAvailable)
 
             let volumeName = vals.volumeName ?? url.lastPathComponent
             let fsName = vals.volumeLocalizedFormatDescription ?? "APFS"

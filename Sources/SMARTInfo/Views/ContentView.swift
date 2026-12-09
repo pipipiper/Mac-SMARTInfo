@@ -12,7 +12,17 @@ struct ContentView: View {
             DiskSidebarView(monitor: monitor)
         } detail: {
             if let disk = monitor.selectedDisk {
-                DiskDetailView(disk: disk, hideSerial: monitor.hideSerialNumber, benchmark: benchmark)
+                DiskDetailView(
+                    disk: disk,
+                    hideSerial: monitor.hideSerialNumber,
+                    benchmark: benchmark,
+                    isReadingUSBSmart: monitor.readingUSBSmartDiskIDs.contains(disk.id),
+                    usbSmartError: monitor.usbSmartErrorByDiskID[disk.id],
+                    timeMachineBusyNote: monitor.timeMachineBusyByDiskID[disk.id],
+                    onReadUSBSmart: {
+                        monitor.readUSBSmart(for: disk)
+                    }
+                )
             } else if monitor.isRefreshing {
                 VStack(spacing: 12) {
                     ProgressView()

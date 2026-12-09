@@ -189,10 +189,28 @@ static void inspect_ancestors(io_registry_entry_t entry, NativeDiskInfo *info, b
                 strstr(className, "AppleAPFSContainer") != NULL) {
                 *is_virtual_disk = true;
             }
+            if (strstr(className, "IOUSBMassStorage") != NULL) {
+                info->is_usb_mass_storage = true;
+            }
         }
 
         CFMutableDictionaryRef props = NULL;
         if (IORegistryEntryCreateCFProperties(current, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS && props != NULL) {
+            // Detect closest USB host device VID/PID/LocationID (ignore parent USB hubs once found)
+            if (info->usb_location_id == 0 &&
+                (strcmp(className, "IOUSBHostDevice") == 0 || strcmp(className, "IOUSBDevice") == 0)) {
+                uint64_t vid = 0, pid = 0, loc = 0;
+                if (get_cfnumber_u64(CFDictionaryGetValue(props, CFSTR("idVendor")), &vid)) {
+                    info->usb_vendor_id = (uint16_t)vid;
+                }
+                if (get_cfnumber_u64(CFDictionaryGetValue(props, CFSTR("idProduct")), &pid)) {
+                    info->usb_product_id = (uint16_t)pid;
+                }
+                if (get_cfnumber_u64(CFDictionaryGetValue(props, CFSTR("locationID")), &loc)) {
+                    info->usb_location_id = (uint32_t)loc;
+                }
+                info->is_usb_mass_storage = true;
+            }
             // Check Device Characteristics dictionary
             CFDictionaryRef devChars = (CFDictionaryRef)CFDictionaryGetValue(props, CFSTR(kIOPropertyDeviceCharacteristicsKey));
             if (devChars && CFGetTypeID(devChars) == CFDictionaryGetTypeID()) {

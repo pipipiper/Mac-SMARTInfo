@@ -291,7 +291,7 @@ enum SmartctlReader {
         return updated
     }
 
-    private static func translateATAAttribute(id: Int, fallback: String) -> String {
+    static func translateATAAttribute(id: Int, fallback: String) -> String {
         switch id {
         case 1: return "底层数据读取错误率"
         case 5: return "重新映射扇区计数"

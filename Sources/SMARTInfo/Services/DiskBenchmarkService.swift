@@ -125,8 +125,8 @@ final class DiskBenchmarkManager: ObservableObject {
 
         if disk.isInternal {
             let tempURL = FileManager.default.temporaryDirectory
-            let vals = try? tempURL.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeNameKey])
-            let avail = vals?.volumeAvailableCapacityForImportantUsage ?? 0
+            let vals = try? tempURL.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey, .volumeNameKey])
+            let avail = max(vals?.volumeAvailableCapacityForImportantUsage ?? 0, Int64(vals?.volumeAvailableCapacity ?? 0))
             return (tempURL, vals?.volumeName ?? "Macintosh HD", avail)
         }
 

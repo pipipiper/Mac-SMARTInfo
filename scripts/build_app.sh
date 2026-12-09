@@ -140,6 +140,8 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
     <true/>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
+    <key>NSRemovableVolumesUsageDescription</key>
+    <string>SMART Info 需要访问外置 USB 移动存储设备接口，以通过 USB 直通读取硬盘的 S.M.A.R.T. 健康信息。</string>
 </dict>
 </plist>
 EOF

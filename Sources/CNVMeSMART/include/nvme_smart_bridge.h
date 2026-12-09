@@ -57,6 +57,10 @@ typedef struct {
 
     // Extra info
     uint16_t pci_vendor_id;
+    bool is_usb_mass_storage;
+    uint16_t usb_vendor_id;
+    uint16_t usb_product_id;
+    uint32_t usb_location_id;
     char smart_error_message[256];
 } NativeDiskInfo;
 

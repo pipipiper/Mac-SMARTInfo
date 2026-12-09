@@ -43,6 +43,7 @@ enum AttributeSeverity: String, Codable {
 enum SmartDataSource: String, Codable {
     case iokitNVMe = "IOKit NVMe 原生"
     case smartctl = "smartctl"
+    case usbPassthrough = "USB 直通 (SmartDisk)"
     case unavailable = "不支持 S.M.A.R.T."
 }
 
@@ -97,6 +98,12 @@ struct DiskDevice: Identifiable, Hashable {
     var isSolidState: Bool
     var isRemovable: Bool
 
+    var isUSBMassStorage: Bool = false
+    var usbVendorID: UInt16 = 0
+    var usbProductID: UInt16 = 0
+    var usbLocationID: UInt32 = 0
+    var usbBridgeProtocol: String? = nil
+
     var dataSource: SmartDataSource
     var smartSupported: Bool
     var smartNote: String?
@@ -143,6 +150,33 @@ struct DiskDevice: Identifiable, Hashable {
             return locationName
         }
         return "外置"
+    }
+
+    var usbBridgeDescription: String? {
+        guard isUSBMassStorage else { return nil }
+        guard usbVendorID != 0 || usbProductID != 0 else { return "USB 大容量存储" }
+        let hex = String(format: "%04X:%04X", usbVendorID, usbProductID)
+        let vendorHint: String
+        switch usbVendorID {
+        case 0x0BDA: vendorHint = "Realtek (\(hex))"
+        case 0x174C: vendorHint = "ASMedia (\(hex))"
+        case 0x152D: vendorHint = "JMicron (\(hex))"
+        case 0x04E8: vendorHint = "Samsung (\(hex))"
+        case 0x0781: vendorHint = "SanDisk (\(hex))"
+        default: vendorHint = "USB Bridge (\(hex))"
+        }
+        if let proto = usbBridgeProtocol, !proto.isEmpty {
+            let shortProto: String
+            if proto.contains("0xE4") {
+                shortProto = "NVMe 0xE4"
+            } else if proto.contains("0x85") {
+                shortProto = "SAT 0x85"
+            } else {
+                shortProto = proto
+            }
+            return "\(vendorHint) · \(shortProto)"
+        }
+        return vendorHint
     }
 
     var temperatureColor: Color {
